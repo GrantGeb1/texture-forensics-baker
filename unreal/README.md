@@ -33,7 +33,7 @@ Blueprint-only Unreal Engine 5.8.1 sample project for visualizing Texture Forens
 
 ### 3. First-Time Setup (Run Once)
 
-After opening the project for the first time, run the Python setup script to create the debug material and preview level:
+After opening the project for the first time, run the Python setup script to import textures, create the debug material with fully wired graph, and generate the preview level:
 
 #### Option A: Output Log Command (Recommended)
 1. Open **Window → Developer Tools → Output Log**
@@ -51,77 +51,37 @@ After opening the project for the first time, run the Python setup script to cre
 
 The script will:
 - Import the five placeholder textures from `Content/Forensics/Incoming/`
-- Create `M_ForensicsDebug` material (you'll need to complete the material graph manually)
-- Create `MI_ForensicsDebug` material instance
+- Create `M_ForensicsDebug` material with fully wired material graph (ViewMode switching via If nodes)
+- Create `MI_ForensicsDebug` material instance with ViewMode default = 1 (viewcount)
 - Create `L_ForensicsPreview` level with a cube using the debug material
 
-### 4. Complete the Material Setup
-
-The Python script creates the material foundation, but you need to connect the texture samples in the Material Editor:
-
-1. In Content Browser, navigate to **Content/Forensics/Materials/**
-2. Double-click **M_ForensicsDebug** to open Material Editor
-3. Add the following nodes:
-   - **Scalar Parameter** named `ViewMode` (default value: 0)
-   - **Texture Sample** nodes for each forensics map:
-     - `T_Albedo`
-     - `T_Viewcount`
-     - `T_Grazing`
-     - `T_Variance`
-     - `T_Winner`
-4. Create a switch/lerp chain based on `ViewMode`:
-   - 0 → Albedo (light gray placeholder)
-   - 1 → Viewcount (green heatmap)
-   - 2 → Grazing (yellow heatmap)
-   - 3 → Variance (red heatmap)
-   - 4 → Winner (blue ID map)
-   - 5 → PBR Proxy (Albedo → Base Color, Variance → Roughness, switch to Lit shading)
-5. Connect the result to **Emissive Color** (keep Unlit for views 0-4)
-6. For view mode 5 (PBR proxy), you can switch shading model to Default Lit and use Base Color + Roughness pins
-7. Click **Apply** and **Save**
-
-#### Simplified Approach
-Use a **Custom** node with this expression to quickly switch views:
-```hlsl
-float mode = ViewMode;
-float3 albedo = Texture2DSample(T_Albedo, T_AlbedoSampler, UV).rgb;
-float3 viewcount = Texture2DSample(T_Viewcount, T_ViewcountSampler, UV).rgb;
-float3 grazing = Texture2DSample(T_Grazing, T_GrazingSampler, UV).rgb;
-float3 variance = Texture2DSample(T_Variance, T_VarianceSampler, UV).rgb;
-float3 winner = Texture2DSample(T_Winner, T_WinnerSampler, UV).rgb;
-
-if (mode < 0.5) return albedo;
-else if (mode < 1.5) return viewcount;
-else if (mode < 2.5) return grazing;
-else if (mode < 3.5) return variance;
-else return winner;
-```
-
-### 5. View the Preview
+### 4. View the Preview
 
 1. In Content Browser, navigate to **Content/Forensics/**
 2. Double-click **L_ForensicsPreview** to open the preview level
 3. You should see a cube in the viewport with the debug material applied
-4. Select the cube static mesh actor
-5. In the **Details** panel, find the material section
-6. The material instance **MI_ForensicsDebug** should be applied
+4. The cube should be displaying the **viewcount** map (green placeholder) by default
+5. Select the cube static mesh actor
+6. In the **Details** panel, find the material section
+7. The material instance **MI_ForensicsDebug** should be applied
 
-### 6. Switch View Modes
+### 5. Switch View Modes
 
 To change which forensics map is displayed:
 
 1. Select the cube actor in the level (or any actor using the debug material)
 2. In the **Details** panel, scroll to **Materials** section
-3. Click the material instance **MI_ForensicsDebug**
+3. Find the material instance **MI_ForensicsDebug**
 4. In the **Details** panel, find **Scalar Parameter Values**
 5. Adjust **ViewMode**:
    - `0` = Albedo (light gray)
-   - `1` = Viewcount (green)
+   - `1` = Viewcount (green) **[default - starts here]**
    - `2` = Grazing (yellow)
    - `3` = Variance (red)
    - `4` = Winner (blue)
-   - `5` = PBR Proxy (if implemented)
 6. The viewport updates immediately (no recompile needed - dynamic material instance)
+
+**Note:** The material is set to Unlit shading so heatmaps display accurately without lighting interference.
 
 ## Using Real CLI Output
 
@@ -193,6 +153,32 @@ To check/change:
 
 ## Customizing the Sample
 
+### Inspecting the Material Graph
+
+The setup script creates a fully wired material graph. To inspect or customize:
+
+1. Open **Content/Forensics/Materials/M_ForensicsDebug** in Material Editor
+2. You'll see:
+   - `ViewMode` scalar parameter (controls which map is displayed)
+   - Five texture sample parameters (Albedo, Viewcount, Grazing, Variance, Winner)
+   - Chain of If nodes that switch between textures based on ViewMode thresholds
+   - Output connected to Emissive Color
+
+### Adding PBR Debug Proxy Mode (Optional)
+
+To add a sixth mode that uses variance as roughness:
+
+1. Open `M_ForensicsDebug` in Material Editor
+2. Add an If node comparing ViewMode to 4.5
+3. When ViewMode >= 4.5:
+   - Switch shading model to Default Lit (or create a separate M_ForensicsPBR material)
+   - Connect Albedo texture to Base Color
+   - Connect Variance.r to Roughness (optionally saturate/remap)
+   - Set Emissive to black
+4. Connect to material properties and recompile
+
+Alternatively, create a separate `M_ForensicsPBR` material (Default Lit) with albedo → Base Color and variance → Roughness for side-by-side comparison.
+
 ### Adding Your Own Mesh
 
 The default setup uses a cube. To use a custom mesh:
@@ -208,10 +194,13 @@ The default setup uses a cube. To use a custom mesh:
 
 ### Material Customization
 
-- **View mode switching:** Modify the `ViewMode` scalar parameter logic in `M_ForensicsDebug`
-- **PBR proxy mode:** Map albedo to Base Color, variance to Roughness (saturate/remap as needed)
-- **Heatmap colors:** Add color grading LUTs or gradient remapping
-- **Multiple materials:** Duplicate `M_ForensicsDebug` for different visualization approaches
+The material graph is fully functional out of the box. Customization ideas:
+
+- **Additional view modes:** Add more If nodes or thresholds for new visualizations
+- **Color grading:** Add gradient remapping or LUTs to heatmaps for better contrast
+- **Blend modes:** Lerp between maps instead of hard switching
+- **Multiple materials:** Duplicate `M_ForensicsDebug` for different visualization approaches (e.g. side-by-side comparison)
+- **Custom expressions:** Replace If chain with a Custom HLSL node for more complex switching logic
 
 ## Project Structure
 
@@ -252,11 +241,10 @@ TextureForensics/
 - Check sRGB settings (see "Verify Color Space Settings" above)
 - Heatmap textures must be Linear (sRGB = OFF)
 
-### "Material shows black/pink"
-- Open `M_ForensicsDebug` in Material Editor
-- Verify texture samples are connected
-- Verify ViewMode parameter exists and is connected
-- Click **Apply** to recompile
+### "Material shows only one color"
+- Ensure ViewMode parameter is being changed on the material instance (MI_ForensicsDebug), not the parent material
+- Try different ViewMode values (0-4) to cycle through all maps
+- If all modes show the same color, reimport textures or re-run setup script
 
 ### "Cannot find setup_forensics.py"
 - Ensure `Content/Python/setup_forensics.py` exists in the project folder
@@ -270,8 +258,10 @@ TextureForensics/
 - **Blueprint-only:** No C++ code, no custom plugins. All visualization is material-based.
 - **Unlit debug path:** Default view modes use Unlit/Emissive so heatmaps display accurately without lighting interference.
 - **Runtime switching:** ViewMode uses dynamic material instances (no shader recompile on change).
+- **Fully wired material graph:** Python script uses MaterialEditingLibrary to create a complete material graph with If-node switching logic. No manual Material Editor work required.
 - **Idempotent setup:** Python script is safe to re-run; updates assets instead of duplicating.
 - **Color space correctness:** Albedo is sRGB; heatmaps/data are Linear for accurate visualization.
+- **Default view:** Material instance starts on ViewMode 1 (viewcount) so the first preview is diagnostic, not aesthetic.
 
 ## References
 
